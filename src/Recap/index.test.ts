@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { RecapSheet } from './index'; // À ajuster selon ton fichier
-import type { RenderInterfaceRecap, RecapItem } from './index';
+import type { RenderInterfaceRecap } from './index';
 
 // Mock de la fonction de formatage globale
 vi.mock('../constants', () => ({
