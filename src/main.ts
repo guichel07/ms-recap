@@ -7,8 +7,24 @@ const recapSheet = new RecapSheet(app);
 
 recapSheet.render({
   cart: [
-    { name: 'Crème hydratante', price: 2500, qty: 2, icon: '🧴' },
-    { name: 'Vitamines C', price: 3000, qty: 1, icon: '💊' },
+    {
+      id: '1',
+      category: 'santé',
+      color: '',
+      name: 'Crème hydratante',
+      price: 2500,
+      quantity: 2,
+      icon: '🧴',
+    },
+    {
+      id: '1',
+      category: 'santé',
+      color: '',
+      name: 'Vitamines C',
+      price: 3000,
+      quantity: 1,
+      icon: '💊',
+    },
   ],
   onConfirm: () => console.log('vente confirmée'),
   onCancel: () => console.log('modifié'),

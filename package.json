@@ -1,14 +1,17 @@
 {
   "name": "tek-ms-recap",
   "private": false,
-  "version": "v1.0.2",
+  "version": "v1.0.3",
   "type": "module",
+  "main": "./dist/ms-recap.js",
+  "module": "./dist/ms-recap.js",
+  "types": "./dist/index.d.ts",
   "files": [
     "dist/"
   ],
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "vite build && tsc -p tsconfig.json",
     "test": "npx vitest run",
     "test -- --coverage": "npx vitest run --coverage",
     "preview": "vite preview",
@@ -30,6 +33,6 @@
     "vitest": "^4.1.9"
   },
   "dependencies": {
-    "tek-ms-ds": "^1.0.11"
+    "tek-ms-ds": "^1.0.16"
   }
 }
