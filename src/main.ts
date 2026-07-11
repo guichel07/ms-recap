@@ -6,7 +6,7 @@ const app = document.querySelector<HTMLDivElement>('#app')!;
 const recapSheet = new RecapSheet(app);
 
 recapSheet.render({
-  cart: [
+  items: [
     {
       id: '1',
       category: 'santé',
@@ -28,5 +28,4 @@ recapSheet.render({
   ],
   onConfirm: () => console.log('vente confirmée'),
   onCancel: () => console.log('modifié'),
-  onRemove: (idx) => console.log('supprimé', idx),
 });
