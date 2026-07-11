@@ -55,7 +55,7 @@ describe('RecapSheet Component (ms-recap)', () => {
     expect(rows[1].querySelector('.amt')?.textContent).toBe('6000 F');
 
     const totalBoxAmount = container.querySelector('.recap-total-box .amt');
-    expect(totalBoxAmount?.textContent).toBe('15000');
+    expect(totalBoxAmount?.textContent).toBe('15000 F');
   });
 
   test('Should call onCancel when clicking the modify/cancel button', () => {
