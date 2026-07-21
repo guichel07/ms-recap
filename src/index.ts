@@ -1,1 +1,1 @@
-export { RecapSheet , type RenderInterfaceRecap, type RecapItem } from './Recap';
+export { RecapSheet , type Customer, type RecapItem } from './Recap';
