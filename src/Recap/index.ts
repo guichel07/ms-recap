@@ -29,7 +29,7 @@ export interface RenderInterfaceRecap {
   onCancel: (items: RecapItem[]) => void;
   // Reçoit le client sélectionné ou nouvellement créé, pour que main.ts
   // reste synchronisé avec l'état interne de RecapSheet (même contrat que ClientBar).
-  onCustomerChange?: (customer: Customer) => void;
+  onSaveCustomer?: (customer: Customer) => void;
 }
 
 export class RecapSheet {
@@ -46,7 +46,7 @@ export class RecapSheet {
 
   private onConfirm?: (items: RecapItem[], customer: Customer) => void;
   private onCancel?: (items: RecapItem[]) => void;
-  private onCustomerChange?: (customer: Customer) => void;
+  private onSaveCustomer?: (customer: Customer) => void;
 
   constructor(mountPoint: HTMLElement) {
     this.el = mountPoint;
@@ -107,7 +107,7 @@ export class RecapSheet {
     this.customers = interfaceRender.customers;
     this.onConfirm = interfaceRender.onConfirm;
     this.onCancel = interfaceRender.onCancel;
-    this.onCustomerChange = interfaceRender.onCustomerChange;
+    this.onSaveCustomer = interfaceRender.onSaveCustomer;
     this.selectedCustomer = null;
 
     this.el.innerHTML = `
@@ -328,7 +328,6 @@ export class RecapSheet {
     this.selectedCustomer = customer;
     this.renderClientBlock();
     this.resetClientSheet();
-    this.onCustomerChange?.(customer);
   }
 
   private resetClientSheet(): void {
@@ -469,7 +468,7 @@ export class RecapSheet {
         this.resetClientOverlay();
         this.resetClientSheet();
 
-        this.onCustomerChange?.(newClient);
+        this.onSaveCustomer?.(newClient);
       });
   }
 

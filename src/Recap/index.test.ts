@@ -49,7 +49,7 @@ describe('RecapSheet Component (ms-recap)', () => {
       customers: mockCustomers,
       onConfirm: vi.fn(),
       onCancel: vi.fn(),
-      onCustomerChange: vi.fn(),
+      onSaveCustomer: vi.fn(),
     };
   });
 
@@ -153,8 +153,6 @@ describe('RecapSheet Component (ms-recap)', () => {
     expect(firstCard).not.toBeNull();
     firstCard.click();
 
-    expect(mockData.onCustomerChange).toHaveBeenCalledTimes(1);
-    expect(mockData.onCustomerChange).toHaveBeenCalledWith(mockCustomers[0]);
 
     const block = container.querySelector('#recap-client-block');
     expect(block?.textContent).toContain('Fatou Diallo');

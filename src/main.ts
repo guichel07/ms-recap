@@ -41,7 +41,7 @@ recapSheet.render({
   onCancel: (items) => {
     console.log('modifié', items);
   },
-  onCustomerChange: (customer) => {
+  onSaveCustomer: (customer) => {
     console.log('client sélectionné/créé', customer);
   },
 });
