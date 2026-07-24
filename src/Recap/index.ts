@@ -25,7 +25,7 @@ const AVATAR_COLORS = [
 export interface RenderInterfaceRecap {
   items: RecapItem[];
   customers: Customer[];
-  onConfirm: (items: RecapItem[], customer: Customer) => void;
+  onConfirm: (items: RecapItem[], customer: Customer | null) => void;
   onCancel: (items: RecapItem[]) => void;
   // Reçoit le client sélectionné ou nouvellement créé, pour que main.ts
   // reste synchronisé avec l'état interne de RecapSheet (même contrat que ClientBar).
@@ -45,7 +45,11 @@ export class RecapSheet {
   private clientSearchTerm = "";
   private selectedCustomer: Customer | null = null;
 
-  private onConfirm?: (items: RecapItem[], customer: Customer) => void;
+  // Passe à true dès qu'on a déjà affiché le rappel une fois : un second
+  // clic sur "Confirmer" laisse alors la vente partir sans client.
+  private reminderShown = false;
+
+  private onConfirm?: (items: RecapItem[], customer: Customer | null) => void;
   private onCancel?: (items: RecapItem[]) => void;
   private onSaveCustomer?: (customer: Customer) => void;
   private setSelectedCustomer?: (customer: Customer) => void;
@@ -74,6 +78,7 @@ export class RecapSheet {
   onClose() {
     this.setItems([]);
     this.selectedCustomer = null;
+    this.reminderShown = false;
     this.el.innerHTML = ``;
     this.resetClientSheet();
     this.resetClientOverlay();
@@ -112,6 +117,7 @@ export class RecapSheet {
     this.onSaveCustomer = interfaceRender.onSaveCustomer;
     this.setSelectedCustomer = interfaceRender.selectedCustomer;
     this.selectedCustomer = null;
+    this.reminderShown = false;
 
     this.el.innerHTML = `
       <div class="overlay show" id="recap-overlay">
@@ -132,7 +138,7 @@ export class RecapSheet {
           <div class="payment-hint">Espèces · Mobile Money · Carte</div>
           <div class="sheet-actions">
             <button class="btn-cancel" id="recap-btn-cancel">Modifier</button>
-            <button class="btn-confirm" id="recap-btn-confirm" disabled style="opacity:0.4;">Confirmer la vente</button>
+            <button class="btn-confirm" id="recap-btn-confirm">Confirmer la vente</button>
           </div>
         </div>
       </div>
@@ -144,7 +150,11 @@ export class RecapSheet {
     });
 
     this.el.querySelector("#recap-btn-confirm")?.addEventListener("click", () => {
-      if (!this.selectedCustomer) return;
+      if (!this.selectedCustomer && !this.reminderShown) {
+        this.remindSelectCustomer();
+        this.reminderShown = true;
+        return;
+      }
       this.onConfirm?.(this.getItems(), this.selectedCustomer);
     });
 
@@ -193,16 +203,19 @@ export class RecapSheet {
     if (tot) tot.innerHTML = fmt(total);
   }
 
-  // Reflète this.selectedCustomer dans le bloc client du récap, et
-  // active/désactive le bouton de confirmation en conséquence.
+  // Reflète this.selectedCustomer dans le bloc client du récap.
+  // Le bouton "Confirmer" n'est plus désactivé : l'absence de client
+  // déclenche seulement un rappel visuel (voir remindSelectCustomer).
   private renderClientBlock(): void {
     const block = this.el.querySelector<HTMLElement>("#recap-client-block");
-    const confirmBtn = this.el.querySelector<HTMLButtonElement>("#recap-btn-confirm");
     if (!block) return;
 
     if (this.selectedCustomer) {
       const c = this.selectedCustomer;
       this.setSelectedCustomer?.(c);
+      // Un client vient d'être choisi : on peut relâcher le rappel pour
+      // la suite (si jamais il est déselectionné plus tard).
+      this.reminderShown = false;
       block.innerHTML = `
         <div style="display:flex; align-items:center; gap:10px; text-align:left;">
           <div class="avatar" style="background:${this.avatarColorFor(c.phone)}; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:11px; flex-shrink:0;">
@@ -227,11 +240,31 @@ export class RecapSheet {
         this.renderClientSheet();
       });
     }
+  }
 
-    if (confirmBtn) {
-      confirmBtn.disabled = !this.selectedCustomer;
-      confirmBtn.style.opacity = this.selectedCustomer ? "1" : "0.4";
-    }
+  // Fait clignoter/trembler le bloc client pour rappeler qu'il faut en
+  // sélectionner un, sans bloquer la vente : un second clic sur "Confirmer"
+  // laissera passer la vente sans client (voir reminderShown).
+  private remindSelectCustomer(): void {
+    const block = this.el.querySelector<HTMLElement>("#recap-client-block");
+    if (!block) return;
+
+    block.style.transition = "background 0.15s ease";
+    block.style.background = "#F7D9D6"; // rose/rouge léger
+
+    block.animate(
+      [
+        { transform: "translateX(0)" },
+        { transform: "translateX(-4px)" },
+        { transform: "translateX(4px)" },
+        { transform: "translateX(0)" },
+      ],
+      { duration: 250, iterations: 1 }
+    );
+
+    setTimeout(() => {
+      block.style.background = "var(--paper-deep)";
+    }, 600);
   }
 
   // ---------------------------------------------------------------------

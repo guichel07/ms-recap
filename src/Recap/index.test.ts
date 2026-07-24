@@ -92,7 +92,6 @@ describe('RecapSheet Component (ms-recap)', () => {
       '#recap-btn-confirm'
     ) as HTMLButtonElement;
     expect(btnConfirm).not.toBeNull();
-    expect(btnConfirm.disabled).toBe(true);
   });
 
   test('Should show "Aucun client identifié" when no customer is selected', () => {
