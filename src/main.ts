@@ -44,4 +44,7 @@ recapSheet.render({
   onSaveCustomer: (customer) => {
     console.log('client sélectionné/créé', customer);
   },
+  selectedCustomer: (customer) => {
+    console.log(customer)
+  }
 });
