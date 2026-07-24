@@ -31,6 +31,7 @@ export interface RenderInterfaceRecap {
   // reste synchronisé avec l'état interne de RecapSheet (même contrat que ClientBar).
   onSaveCustomer?: (customer: Customer) => void;
   selectedCustomer?: (customer: Customer) => void;
+  defaultCustomer?: Customer | null
 }
 
 export class RecapSheet {
@@ -116,7 +117,7 @@ export class RecapSheet {
     this.onCancel = interfaceRender.onCancel;
     this.onSaveCustomer = interfaceRender.onSaveCustomer;
     this.setSelectedCustomer = interfaceRender.selectedCustomer;
-    this.selectedCustomer = null;
+    this.selectedCustomer = interfaceRender.defaultCustomer ?? null;
     this.reminderShown = false;
 
     this.el.innerHTML = `

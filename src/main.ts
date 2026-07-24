@@ -35,6 +35,7 @@ const items: RecapItem[] = [
 recapSheet.render({
   items,
   customers,
+  defaultCustomer:   { firstname: 'Fatou', lastname: 'Diallo', phone: '+242 77 234 56 78' },
   onConfirm: (items, customer) => {
     console.log('vente confirmée', items, customer);
   },
