@@ -25,13 +25,14 @@ const AVATAR_COLORS = [
 export interface RenderInterfaceRecap {
   items: RecapItem[];
   customers: Customer[];
-  onConfirm: (items: RecapItem[], customer: Customer | null) => void;
+  // Fusion : items + customer (doc 4) + amountReceived (doc 3, absent de doc 4).
+  onConfirm: (items: RecapItem[], customer: Customer | null, amountReceived: number) => void;
   onCancel: (items: RecapItem[]) => void;
-  // Reçoit le client sélectionné ou nouvellement créé, pour que main.ts
+  // Reçoit le client sélectionné ou nouvellement créé, pour que l'appelant
   // reste synchronisé avec l'état interne de RecapSheet (même contrat que ClientBar).
   onSaveCustomer?: (customer: Customer) => void;
   selectedCustomer?: (customer: Customer) => void;
-  defaultCustomer?: Customer | null
+  defaultCustomer?: Customer | null;
 }
 
 export class RecapSheet {
@@ -46,14 +47,21 @@ export class RecapSheet {
   private clientSearchTerm = "";
   private selectedCustomer: Customer | null = null;
 
-  // Passe à true dès qu'on a déjà affiché le rappel une fois : un second
-  // clic sur "Confirmer" laisse alors la vente partir sans client.
+  // Passe à true dès qu'on a déjà affiché le rappel client une fois : un
+  // second clic sur "Confirmer" laisse alors la vente partir sans client
+  // (uniquement si le montant reçu est déjà suffisant, voir updateChange).
   private reminderShown = false;
 
-  private onConfirm?: (items: RecapItem[], customer: Customer | null) => void;
+  private onConfirm?: (items: RecapItem[], customer: Customer | null, amountReceived: number) => void;
   private onCancel?: (items: RecapItem[]) => void;
   private onSaveCustomer?: (customer: Customer) => void;
   private setSelectedCustomer?: (customer: Customer) => void;
+
+  // Callbacks internes au paiement, réattachées à chaque render() ; on les
+  // garde en propriété pour pouvoir les rappeler depuis removeFromCartItems
+  // (fix du bug de doc 3 : la monnaie n'était jamais recalculée après
+  // suppression d'un article).
+  private updateChangeFn: () => void = () => {};
 
   constructor(mountPoint: HTMLElement) {
     this.el = mountPoint;
@@ -91,6 +99,9 @@ export class RecapSheet {
     this.setItems(items);
     this.renderItems();
     this.renderRecapTotal();
+    // Fix doc 3 : le total a changé, il faut recalculer la monnaie à
+    // rendre / la disponibilité du bouton "Confirmer" en conséquence.
+    this.updateChangeFn();
     if (items.length == 0) {
       this.onClose();
     }
@@ -135,28 +146,69 @@ export class RecapSheet {
             <span class="lab">TOTAL</span>
             <span class="amt" id="recap-total">${fmt(this.getTotal())}</span>
           </div>
-          <div id="recap-client-block" style="background:var(--paper-deep); border-radius:12px; padding:14px; margin-bottom:14px; text-align:center;"></div>
+          <div class="price-field">
+            <div style="flex:1;">
+              <label>MONTANT REÇU</label>
+              <input type="number" id="amount-received" min="0" step="1" placeholder="0">
+            </div>
+            <span class="unit">FCFA</span>
+          </div>
+          <div class="change-row" id="change-row">
+            <span class="lab">Monnaie à rendre</span>
+            <span class="amt" id="change-amount">${fmt(0)}</span>
+          </div>
           <div class="payment-hint">Espèces · Mobile Money · Carte</div>
+          <div id="recap-client-block" style="background:var(--paper-deep); border-radius:12px; padding:14px; margin-bottom:14px; text-align:center;"></div>
           <div class="sheet-actions">
             <button class="btn-cancel" id="recap-btn-cancel">Modifier</button>
-            <button class="btn-confirm" id="recap-btn-confirm">Confirmer la vente</button>
+            <button class="btn-confirm" id="recap-btn-confirm" disabled>Confirmer la vente</button>
           </div>
         </div>
       </div>
     `;
+
+    const amountInput = this.el.querySelector<HTMLInputElement>("#amount-received")!;
+    const changeAmountEl = this.el.querySelector<HTMLElement>("#change-amount")!;
+    const changeRowEl = this.el.querySelector<HTMLElement>("#change-row")!;
+    const confirmBtn = this.el.querySelector<HTMLButtonElement>("#recap-btn-confirm")!;
+
+    const readAmountReceived = (): number => {
+      const val = parseFloat(amountInput.value);
+      return Number.isFinite(val) ? val : 0;
+    };
+
+    const updateChange = (): void => {
+      const received = readAmountReceived();
+      const change = received - this.getTotal();
+
+      changeAmountEl.textContent = fmt(Math.max(0, change));
+
+      const insufficient = received < this.getTotal();
+      changeRowEl.classList.toggle("insufficient", insufficient);
+      // Blocage dur : impossible de confirmer une vente sans le montant
+      // suffisant, peu importe l'état du rappel client.
+      confirmBtn.disabled = insufficient || received === 0;
+    };
+    this.updateChangeFn = updateChange;
+
+    amountInput.addEventListener("input", updateChange);
+    updateChange();
 
     this.el.querySelector("#recap-btn-cancel")?.addEventListener("click", () => {
       this.onCancel?.(this.getItems());
       this.onClose();
     });
 
-    this.el.querySelector("#recap-btn-confirm")?.addEventListener("click", () => {
+    confirmBtn.addEventListener("click", () => {
+      // Rappel souple : pas de client sélectionné et pas encore rappelé
+      // une fois -> on avertit et on laisse une chance de choisir, sans
+      // bloquer la vente au clic suivant.
       if (!this.selectedCustomer && !this.reminderShown) {
         this.remindSelectCustomer();
         this.reminderShown = true;
         return;
       }
-      this.onConfirm?.(this.getItems(), this.selectedCustomer);
+      this.onConfirm?.(this.getItems(), this.selectedCustomer, readAmountReceived());
     });
 
     this.renderItems();
@@ -205,8 +257,6 @@ export class RecapSheet {
   }
 
   // Reflète this.selectedCustomer dans le bloc client du récap.
-  // Le bouton "Confirmer" n'est plus désactivé : l'absence de client
-  // déclenche seulement un rappel visuel (voir remindSelectCustomer).
   private renderClientBlock(): void {
     const block = this.el.querySelector<HTMLElement>("#recap-client-block");
     if (!block) return;
@@ -245,7 +295,8 @@ export class RecapSheet {
 
   // Fait clignoter/trembler le bloc client pour rappeler qu'il faut en
   // sélectionner un, sans bloquer la vente : un second clic sur "Confirmer"
-  // laissera passer la vente sans client (voir reminderShown).
+  // laissera passer la vente sans client (voir reminderShown), à condition
+  // que le montant reçu soit déjà suffisant.
   private remindSelectCustomer(): void {
     const block = this.el.querySelector<HTMLElement>("#recap-client-block");
     if (!block) return;
@@ -269,7 +320,7 @@ export class RecapSheet {
   }
 
   // ---------------------------------------------------------------------
-  // Sheet "Identifier la cliente" — porté depuis ClientBar
+  // Sheet "Identifier le client"
   // ---------------------------------------------------------------------
 
   private renderClientSheet(): void {
@@ -279,7 +330,7 @@ export class RecapSheet {
       <div class="overlay show">
         <div class="sheet" style="max-height:88vh;">
           <div class="sheet-handle"></div>
-          <h3>Identifier la cliente</h3>
+          <h3>Identifier le client</h3>
           <div class="catalog-price" style="margin-bottom:10px;">Recherchez par nom ou numéro</div>
 
           <div class="search-input-wrap" id="client-search-wrap" style="margin-bottom:12px;">
@@ -380,8 +431,7 @@ export class RecapSheet {
   }
 
   // ---------------------------------------------------------------------
-  // Sheet "Nouveau client" — porté depuis ClientBar (validation +
-  // formatage téléphone congolais +242 7X XXX XX XX)
+  // Sheet "Nouveau client" (validation + formatage téléphone +242 7X XXX XX XX)
   // ---------------------------------------------------------------------
 
   private renderClientOverlay(): void {

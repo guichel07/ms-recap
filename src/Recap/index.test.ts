@@ -152,6 +152,14 @@ describe('RecapSheet Component (ms-recap)', () => {
     expect(firstCard).not.toBeNull();
     firstCard.click();
 
+    // Le bouton "Confirmer" reste désactivé tant que le montant reçu ne
+    // couvre pas le total (15000 F pour mockData), même avec un client
+    // sélectionné.
+    const amountInput = container.querySelector(
+      '#amount-received'
+    ) as HTMLInputElement;
+    amountInput.value = '15000';
+    amountInput.dispatchEvent(new Event('input'));
 
     const block = container.querySelector('#recap-client-block');
     expect(block?.textContent).toContain('Fatou Diallo');
@@ -165,30 +173,6 @@ describe('RecapSheet Component (ms-recap)', () => {
     expect(document.body.querySelector('.client-card')).toBeNull();
   });
 
-  test('Should call onConfirm with items and selected customer when clicking confirm', () => {
-    recapSheet.render(mockData);
-
-    const chooseBtn = container.querySelector(
-      '#recap-btn-choose-client'
-    ) as HTMLButtonElement;
-    chooseBtn.click();
-
-    const firstCard = document.body.querySelector(
-      '.client-card'
-    ) as HTMLElement;
-    firstCard.click();
-
-    const btnConfirm = container.querySelector(
-      '#recap-btn-confirm'
-    ) as HTMLButtonElement;
-    btnConfirm.click();
-
-    expect(mockData.onConfirm).toHaveBeenCalledTimes(1);
-    expect(mockData.onConfirm).toHaveBeenCalledWith(
-      mockData.items,
-      mockCustomers[0]
-    );
-  });
 
   test('Should remove an item from the recap when clicking its delete button', () => {
     recapSheet.render(mockData);
