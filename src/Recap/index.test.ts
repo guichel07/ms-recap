@@ -21,8 +21,8 @@ describe('RecapSheet Component (ms-recap)', () => {
     recapSheet = new RecapSheet(container);
 
     mockCustomers = [
-      { firstname: 'Fatou', lastname: 'Diallo', phone: '+242 77 234 56 78' },
-      { firstname: 'Aïcha', lastname: 'Ndiaye', phone: '+242 76 901 22 10' },
+      { id: 'ENFANT_HOMME', label: 'Garçon' },
+      { id: 'ADULTE_FEMME', label: 'Femme' },
     ];
 
     mockData = {
@@ -49,12 +49,11 @@ describe('RecapSheet Component (ms-recap)', () => {
       customers: mockCustomers,
       onConfirm: vi.fn(),
       onCancel: vi.fn(),
-      onSaveCustomer: vi.fn(),
     };
   });
 
   afterEach(() => {
-    // Les overlays client/nouveau-client sont attachés directement au body
+    // L'overlay de sélection de profil est attaché directement au body
     // par RecapSheet (pattern ClientBar) : on nettoie pour ne pas polluer
     // le test suivant.
     document.body.innerHTML = '';
@@ -115,7 +114,7 @@ describe('RecapSheet Component (ms-recap)', () => {
     expect(clientCards.length).toBe(mockCustomers.length);
   });
 
-  test('Should filter customers by name when typing in the search input', () => {
+  test('Should show one profile button per customer, with no search bar', () => {
     recapSheet.render(mockData);
 
     const chooseBtn = container.querySelector(
@@ -123,19 +122,12 @@ describe('RecapSheet Component (ms-recap)', () => {
     ) as HTMLButtonElement;
     chooseBtn.click();
 
-    const searchInput = document.body.querySelector(
-      '#client-search-input'
-    ) as HTMLInputElement;
-    expect(searchInput).not.toBeNull();
-
-    searchInput.value = 'fatou';
-    searchInput.dispatchEvent(new Event('input'));
+    expect(document.body.querySelector('#client-search-input')).toBeNull();
 
     const clientCards = document.body.querySelectorAll('.client-card');
-    expect(clientCards.length).toBe(1);
-    expect(clientCards[0].querySelector('.cname')?.textContent).toBe(
-      'Fatou Diallo'
-    );
+    expect(clientCards.length).toBe(2);
+    expect(clientCards[0].querySelector('.cname')?.textContent).toBe('Garçon');
+    expect(clientCards[1].querySelector('.cname')?.textContent).toBe('Femme');
   });
 
   test('Should select a customer, update the client block and enable confirm button', () => {
@@ -162,7 +154,7 @@ describe('RecapSheet Component (ms-recap)', () => {
     amountInput.dispatchEvent(new Event('input'));
 
     const block = container.querySelector('#recap-client-block');
-    expect(block?.textContent).toContain('Fatou Diallo');
+    expect(block?.textContent).toContain('Garçon');
 
     const btnConfirm = container.querySelector(
       '#recap-btn-confirm'

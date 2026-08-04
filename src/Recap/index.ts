@@ -10,10 +10,14 @@ export interface RecapItem {
   quantity: number;
 }
 
+/**
+ * Anonymat total (voir doc RenderInterfaceRecap) : un `Customer` n'est plus une fiche
+ * nommée avec téléphone, mais un profil générique (ex: "Garçon", "Femme"...) identifié
+ * par un id stable. `label` est le seul texte affiché.
+ */
 export interface Customer {
-  firstname: string;
-  lastname: string;
-  phone: string;
+  id: string;
+  label: string;
 }
 
 const AVATAR_COLORS = [
@@ -28,9 +32,6 @@ export interface RenderInterfaceRecap {
   // Fusion : items + customer (doc 4) + amountReceived (doc 3, absent de doc 4).
   onConfirm: (items: RecapItem[], customer: Customer | null, amountReceived: number) => void;
   onCancel: (items: RecapItem[]) => void;
-  // Reçoit le client sélectionné ou nouvellement créé, pour que l'appelant
-  // reste synchronisé avec l'état interne de RecapSheet (même contrat que ClientBar).
-  onSaveCustomer?: (customer: Customer) => void;
   selectedCustomer?: (customer: Customer) => void;
   defaultCustomer?: Customer | null;
 }
@@ -38,13 +39,11 @@ export interface RenderInterfaceRecap {
 export class RecapSheet {
   private el: HTMLElement;
   private clientOverlayEl: HTMLDivElement;
-  private newClientOverlayEl: HTMLDivElement;
 
   private items: RecapItem[] = [];
   private total: number = 0;
 
   private customers: Customer[] = [];
-  private clientSearchTerm = "";
   private selectedCustomer: Customer | null = null;
 
   // Passe à true dès qu'on a déjà affiché le rappel client une fois : un
@@ -54,7 +53,6 @@ export class RecapSheet {
 
   private onConfirm?: (items: RecapItem[], customer: Customer | null, amountReceived: number) => void;
   private onCancel?: (items: RecapItem[]) => void;
-  private onSaveCustomer?: (customer: Customer) => void;
   private setSelectedCustomer?: (customer: Customer) => void;
 
   // Callbacks internes au paiement, réattachées à chaque render() ; on les
@@ -66,17 +64,12 @@ export class RecapSheet {
   constructor(mountPoint: HTMLElement) {
     this.el = mountPoint;
 
-    // Comme dans ClientBar : les overlays secondaires (recherche client,
-    // nouveau client) ne dépendent pas de conteneurs statiques dans
-    // index.html. On les crée une fois, attachés au body, et on les
-    // vide/remplit à la demande.
+    // Comme dans ClientBar : l'overlay de sélection de profil ne dépend pas
+    // d'un conteneur statique dans index.html. On le crée une fois, attaché
+    // au body, et on le vide/remplit à la demande.
     this.clientOverlayEl = document.createElement("div");
     this.clientOverlayEl.id = "recap-client-overlay";
     document.body.appendChild(this.clientOverlayEl);
-
-    this.newClientOverlayEl = document.createElement("div");
-    this.newClientOverlayEl.id = "recap-new-client-overlay";
-    document.body.appendChild(this.newClientOverlayEl);
   }
 
   getItems() { return this.items; }
@@ -90,7 +83,6 @@ export class RecapSheet {
     this.reminderShown = false;
     this.el.innerHTML = ``;
     this.resetClientSheet();
-    this.resetClientOverlay();
   }
 
   removeFromCartItems(idx: number): void {
@@ -107,13 +99,13 @@ export class RecapSheet {
     }
   }
 
-  private getCustomerInitials(firstname: string, lastname: string): string {
-    return ((firstname[0] ?? "") + (lastname[0] ?? "")).toUpperCase();
+  private getCustomerInitials(label: string): string {
+    return label.slice(0, 2).toUpperCase();
   }
 
-  private avatarColorFor(phone: string): string {
+  private avatarColorFor(id: string): string {
     let hash = 0;
-    for (let i = 0; i < phone.length; i++) hash += phone.charCodeAt(i);
+    for (let i = 0; i < id.length; i++) hash += id.charCodeAt(i);
     return AVATAR_COLORS[hash % AVATAR_COLORS.length];
   }
 
@@ -126,7 +118,6 @@ export class RecapSheet {
     this.customers = interfaceRender.customers;
     this.onConfirm = interfaceRender.onConfirm;
     this.onCancel = interfaceRender.onCancel;
-    this.onSaveCustomer = interfaceRender.onSaveCustomer;
     this.setSelectedCustomer = interfaceRender.selectedCustomer;
     this.selectedCustomer = interfaceRender.defaultCustomer ?? null;
     this.reminderShown = false;
@@ -269,12 +260,11 @@ export class RecapSheet {
       this.reminderShown = false;
       block.innerHTML = `
         <div style="display:flex; align-items:center; gap:10px; text-align:left;">
-          <div class="avatar" style="background:${this.avatarColorFor(c.phone)}; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:11px; flex-shrink:0;">
-            ${this.getCustomerInitials(c.firstname, c.lastname)}
+          <div class="avatar" style="background:${this.avatarColorFor(c.id)}; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:11px; flex-shrink:0;">
+            ${this.getCustomerInitials(c.label)}
           </div>
           <div style="flex:1; min-width:0;">
-            <div style="font-size:11.5px; font-weight:700; color:var(--ink);">${c.firstname} ${c.lastname}</div>
-            <div style="font-size:9.5px; color:var(--ink-muted); margin-top:1px;">${c.phone}</div>
+            <div style="font-size:11.5px; font-weight:700; color:var(--ink);">${c.label}</div>
           </div>
           <button class="btn-cancel" id="recap-btn-change-client" style="padding:6px 10px; flex-shrink:0;">Changer</button>
         </div>
@@ -320,48 +310,22 @@ export class RecapSheet {
   }
 
   // ---------------------------------------------------------------------
-  // Sheet "Identifier le client"
+  // Sheet "Identifier le client" — anonymat total : une grille de profils
+  // génériques (voir Customer), pas de recherche ni de création de fiche.
   // ---------------------------------------------------------------------
 
   private renderClientSheet(): void {
-    this.clientSearchTerm = "";
-
     this.clientOverlayEl.innerHTML = `
       <div class="overlay show">
         <div class="sheet" style="max-height:88vh;">
           <div class="sheet-handle"></div>
           <h3>Identifier le client</h3>
-          <div class="catalog-price" style="margin-bottom:10px;">Recherchez par nom ou numéro</div>
+          <div class="catalog-price" style="margin-bottom:10px;">Sélectionnez un profil</div>
 
-          <div class="search-input-wrap" id="client-search-wrap" style="margin-bottom:12px;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.4" y2="16.4"/></svg>
-            <input type="text" id="client-search-input" placeholder="Nom ou téléphone...">
-            <button class="search-clear" id="client-search-clear">✕</button>
-          </div>
-
-          <div class="clients-grid" id="client-results-list" style="grid-template-columns:1fr; max-height:38vh; overflow-y:auto; margin-bottom:14px;"></div>
-
-          <button class="btn-confirm" style="width:100%;" id="nouveau-client">+ Nouveau client</button>
+          <div class="clients-grid" id="client-results-list" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;"></div>
         </div>
       </div>
     `;
-
-    this.clientOverlayEl
-      .querySelector<HTMLButtonElement>("#nouveau-client")
-      ?.addEventListener("click", () => this.renderClientOverlay());
-
-    this.clientOverlayEl
-      .querySelector<HTMLButtonElement>("#client-search-clear")
-      ?.addEventListener("click", () => this.clearClientSearch());
-
-    const searchInput = this.clientOverlayEl.querySelector<HTMLInputElement>("#client-search-input");
-    const searchWrap = this.clientOverlayEl.querySelector<HTMLElement>("#client-search-wrap");
-    searchInput?.addEventListener("focus", () => searchWrap?.classList.add("focus"));
-    searchInput?.addEventListener("blur", () => searchWrap?.classList.remove("focus"));
-    searchInput?.addEventListener("input", () => {
-      this.clientSearchTerm = searchInput.value.toLowerCase();
-      this.renderClientResults();
-    });
 
     // Ferme le sheet si on clique sur le fond assombri (en dehors de la carte).
     this.clientOverlayEl.querySelector(".overlay")?.addEventListener("click", (e) => {
@@ -372,47 +336,30 @@ export class RecapSheet {
   }
 
   private renderClientResults(): void {
-    const term = this.clientSearchTerm;
-    const filtered = !term
-      ? this.customers
-      : this.customers.filter(
-          (c) =>
-            `${c.firstname} ${c.lastname}`.toLowerCase().includes(term) ||
-            c.phone.replace(/\s/g, "").includes(term.replace(/\s/g, ""))
-        );
-
     const list = this.clientOverlayEl.querySelector<HTMLElement>("#client-results-list");
     if (!list) return;
 
-    if (filtered.length === 0) {
-      list.innerHTML = `<div class="no-results"><span class="mark">Aucun client</span>Créez une nouvelle fiche ci-dessous</div>`;
-      return;
-    }
-
-    list.innerHTML = filtered
+    list.innerHTML = this.customers
       .map(
         (c) => `
-      <div class="client-card" style="cursor:pointer;" data-phone="${c.phone}">
-        <div class="avatar" style="background:${this.avatarColorFor(c.phone)};">${this.getCustomerInitials(c.firstname, c.lastname)}</div>
-        <div class="info">
-          <div class="cname">${c.firstname} ${c.lastname}</div>
-          <div class="cphone">${c.phone}</div>
-        </div>
-      </div>
+      <button type="button" class="client-card" style="cursor:pointer; display:flex; align-items:center; gap:8px; padding:8px 14px; border-radius:20px; border:1px solid var(--paper-line); background:#fff;" data-id="${c.id}">
+        <div class="avatar" style="background:${this.avatarColorFor(c.id)}; width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:9.5px; flex-shrink:0;">${this.getCustomerInitials(c.label)}</div>
+        <div class="cname" style="font-size:11.5px; font-weight:700;">${c.label}</div>
+      </button>
     `
       )
       .join("");
 
     list.querySelectorAll<HTMLElement>(".client-card").forEach((card) => {
       card.addEventListener("click", () => {
-        const phone = card.dataset.phone;
-        if (phone) this.selectCustomer(phone);
+        const id = card.dataset.id;
+        if (id) this.selectCustomer(id);
       });
     });
   }
 
-  private selectCustomer(phone: string): void {
-    const customer = this.customers.find((c) => c.phone === phone);
+  private selectCustomer(id: string): void {
+    const customer = this.customers.find((c) => c.id === id);
     if (!customer) return;
     this.selectedCustomer = customer;
     this.renderClientBlock();
@@ -421,164 +368,5 @@ export class RecapSheet {
 
   private resetClientSheet(): void {
     this.clientOverlayEl.innerHTML = ``;
-  }
-
-  private clearClientSearch(): void {
-    const input = this.clientOverlayEl.querySelector<HTMLInputElement>("#client-search-input");
-    if (input) input.value = "";
-    this.clientSearchTerm = "";
-    this.renderClientResults();
-  }
-
-  // ---------------------------------------------------------------------
-  // Sheet "Nouveau client" (validation + formatage téléphone +242 7X XXX XX XX)
-  // ---------------------------------------------------------------------
-
-  private renderClientOverlay(): void {
-    this.newClientOverlayEl.innerHTML = `
-      <div class="overlay show">
-        <div class="sheet">
-          <div class="sheet-handle"></div>
-          <h3>Nouveau client</h3>
-          <div class="catalog-price" style="margin-bottom:10px;">Enregistré pour vos prochaines ventes</div>
-
-          <div class="field"><label>Prénom</label><input type="text" id="new-client-firstname"></div>
-          <div id="new-client-firstname-error" style="display:none; color:var(--rust); font-size:9.5px; font-weight:600; margin:-8px 0 10px;">
-            Le prénom doit contenir au moins 3 caractères
-          </div>
-          <div class="field"><label>Nom</label><input type="text" id="new-client-lastname"></div>
-          <div id="new-client-lastname-error" style="display:none; color:var(--rust); font-size:9.5px; font-weight:600; margin:-8px 0 10px;">
-            Le nom doit contenir au moins 3 caractères
-          </div>
-          <div class="field" style="margin-bottom:0;">
-            <label>Téléphone</label>
-            <input type="tel" id="new-client-phone" placeholder="+242 7X XXX XX XX" value="+242 ">
-          </div>
-          <div id="new-client-phone-error" style="display:none; color:var(--rust); font-size:9.5px; font-weight:600; margin-top:5px;">
-            Format invalide — attendu +242 7X XXX XX XX
-          </div>
-
-          <div class="sheet-actions" style="margin-top:14px;">
-            <button class="btn-cancel" id="cancel-new-client">Annuler</button>
-            <button class="btn-confirm" id="save-new-client">Enregistrer</button>
-          </div>
-        </div>
-      </div>
-    `;
-
-    this.newClientOverlayEl
-      .querySelector<HTMLButtonElement>("#cancel-new-client")
-      ?.addEventListener("click", () => this.resetClientOverlay());
-
-    const firstnameInput = this.newClientOverlayEl.querySelector<HTMLInputElement>("#new-client-firstname");
-    const firstnameError = this.newClientOverlayEl.querySelector<HTMLElement>("#new-client-firstname-error");
-    firstnameInput?.addEventListener("input", () => {
-      if (firstnameError) firstnameError.style.display = "none";
-    });
-
-    const lastnameInput = this.newClientOverlayEl.querySelector<HTMLInputElement>("#new-client-lastname");
-    const lastnameError = this.newClientOverlayEl.querySelector<HTMLElement>("#new-client-lastname-error");
-    lastnameInput?.addEventListener("input", () => {
-      if (lastnameError) lastnameError.style.display = "none";
-    });
-
-    const PHONE_PREFIX = "+242 ";
-    const phoneInput = this.newClientOverlayEl.querySelector<HTMLInputElement>("#new-client-phone");
-    const phoneError = this.newClientOverlayEl.querySelector<HTMLElement>("#new-client-phone-error");
-
-    const clampPhoneSelection = () => {
-      if (!phoneInput) return;
-      const start = phoneInput.selectionStart ?? 0;
-      const end = phoneInput.selectionEnd ?? 0;
-      if (start < PHONE_PREFIX.length || end < PHONE_PREFIX.length) {
-        const pos = phoneInput.value.length;
-        phoneInput.setSelectionRange(pos, pos);
-      }
-    };
-    phoneInput?.addEventListener("click", clampPhoneSelection);
-    phoneInput?.addEventListener("keyup", clampPhoneSelection);
-
-    phoneInput?.addEventListener("input", () => {
-      let raw = phoneInput.value;
-      if (!raw.startsWith("+242")) {
-        raw = PHONE_PREFIX + raw.replace(/\D/g, "");
-      }
-      const digits = this.extractLocalPhoneDigits(raw);
-      phoneInput.value = PHONE_PREFIX + this.formatLocalPhoneDigits(digits);
-      phoneInput.setSelectionRange(phoneInput.value.length, phoneInput.value.length);
-      if (phoneError) phoneError.style.display = "none";
-    });
-    phoneInput?.addEventListener("focus", () => {
-      if (!phoneInput.value) phoneInput.value = PHONE_PREFIX;
-      clampPhoneSelection();
-    });
-
-    this.newClientOverlayEl
-      .querySelector<HTMLButtonElement>("#save-new-client")
-      ?.addEventListener("click", () => {
-        let hasError = false;
-
-        const firstname = firstnameInput?.value ?? "";
-        if (firstname.length < 3) {
-          if (firstnameError) firstnameError.style.display = "block";
-          hasError = true;
-        } else if (firstnameError) {
-          firstnameError.style.display = "none";
-        }
-
-        const lastname = lastnameInput?.value ?? "";
-        if (lastname.length < 3) {
-          if (lastnameError) lastnameError.style.display = "block";
-          hasError = true;
-        } else if (lastnameError) {
-          lastnameError.style.display = "none";
-        }
-
-        const phone = phoneInput?.value ?? "";
-        const localDigits = this.extractLocalPhoneDigits(phone);
-        if (localDigits.length !== 9) {
-          if (phoneError) phoneError.style.display = "block";
-          hasError = true;
-        } else if (phoneError) {
-          phoneError.style.display = "none";
-        }
-
-        if (hasError) return;
-
-        // Évite les doublons : réutilise la fiche existante si ce numéro existe déjà.
-        const existing = this.customers.find((c) => c.phone === phone);
-        const newClient: Customer = existing ?? { firstname, lastname, phone };
-        if (!existing) this.customers.unshift(newClient);
-
-        this.selectedCustomer = newClient;
-        this.renderClientBlock();
-
-        this.resetClientOverlay();
-        this.resetClientSheet();
-
-        this.onSaveCustomer?.(newClient);
-      });
-  }
-
-  private extractLocalPhoneDigits(raw: string): string {
-    let digits = raw.replace(/\D/g, "");
-    if (digits.startsWith("242")) digits = digits.slice(3);
-    return digits.slice(0, 9);
-  }
-
-  private formatLocalPhoneDigits(digits: string): string {
-    const groups = [2, 3, 2, 2];
-    let out = "";
-    let i = 0;
-    for (const size of groups) {
-      if (i >= digits.length) break;
-      out += (out ? " " : "") + digits.slice(i, i + size);
-      i += size;
-    }
-    return out;
-  }
-
-  private resetClientOverlay(): void {
-    this.newClientOverlayEl.innerHTML = ``;
   }
 }

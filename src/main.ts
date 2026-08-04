@@ -5,10 +5,12 @@ const app = document.querySelector<HTMLDivElement>('#app')!;
 const recapSheet = new RecapSheet(app);
 
 const customers: Customer[] = [
-  { firstname: 'Fatou', lastname: 'Diallo', phone: '+242 77 234 56 78' },
-  { firstname: 'Aïcha', lastname: 'Ndiaye', phone: '+242 76 901 22 10' },
-  { firstname: 'Mariam', lastname: 'Touré', phone: '+242 70 455 88 02' },
-  { firstname: 'Khady', lastname: 'Sow', phone: '+242 78 312 47 65' },
+  { id: 'ENFANT_HOMME', label: 'Garçon' },
+  { id: 'ENFANT_FEMME', label: 'Fille' },
+  { id: 'ADO_HOMME', label: 'Ado' },
+  { id: 'ADO_FEMME', label: 'Adolescente' },
+  { id: 'ADULTE_HOMME', label: 'Homme' },
+  { id: 'ADULTE_FEMME', label: 'Femme' },
 ];
 
 const items: RecapItem[] = [
@@ -35,17 +37,14 @@ const items: RecapItem[] = [
 recapSheet.render({
   items,
   customers,
-  defaultCustomer:   { firstname: 'Fatou', lastname: 'Diallo', phone: '+242 77 234 56 78' },
+  defaultCustomer: { id: 'ENFANT_HOMME', label: 'Garçon' },
   onConfirm: (items, customer) => {
     console.log('vente confirmée', items, customer);
   },
   onCancel: (items) => {
     console.log('modifié', items);
   },
-  onSaveCustomer: (customer) => {
-    console.log('client sélectionné/créé', customer);
-  },
-  selectedCustomer: (customer) => {
+  selectedCustomer: (customer: Customer) => {
     console.log(customer)
   }
 });
